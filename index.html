@@ -175,7 +175,7 @@ nav .fab svg{width:28px;height:28px}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut,deleteUser,reauthenticateWithPopup} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getFirestore,collection,addDoc,doc,setDoc,getDoc,getDocs,deleteDoc,updateDoc,query,where,orderBy,limit,startAfter,onSnapshot,serverTimestamp,increment,arrayUnion,arrayRemove} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,addDoc,doc,setDoc,getDoc,getDocs,deleteDoc,updateDoc,query,where,orderBy,limit,startAfter,onSnapshot,serverTimestamp,increment,arrayUnion,arrayRemove} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCT5Fz2LUVXfXxVz8tiEPVkMZ4YVLielwM",
@@ -186,13 +186,13 @@ const firebaseConfig = {
   appId: "1:680827846796:web:8217e450875b9e84dc3ba9"
 };
 // Cloudinary (للفيديوهات في الشات فقط): املأ القيمتين بعد إنشاء حساب مجاني
-const CLOUD_NAME = "";
-const UPLOAD_PRESET = "";
-const VERSION="v7.7";
+const CLOUD_NAME = "tgfoywor";
+const UPLOAD_PRESET = "moqayda_unsigned";
+const VERSION="v8.1";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+let db;try{db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});}catch{db=getFirestore(app);}
 
 const CATS=[["إلكترونيات","💻"],["موبايلات","📱"],["ملابس","👕"],["أثاث","🛋️"],["كتب","📚"],["أجهزة منزلية","🧺"],["سيارات وموتوسيكلات","🚗"],["ألعاب","🎮"],["حيوانات وطيور","🐾"],["رياضة","⚽"],["خدمات","🛠️"],["أخرى","📦"]];
 const CATN=CATS.map(c=>c[0]);
@@ -261,15 +261,16 @@ const ic=(n,c="")=>`<svg class="i ${c}" viewBox="0 0 24 24">${IC[n]}</svg>`;
 const $=s=>document.querySelector(s);
 const view=$("#view");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const safeImg=u=>(typeof u==="string"&&(u.startsWith("data:image/")||u.startsWith("https://")))?u:"";
+const cl=(u,w)=>(w=[120,240,480,900].find(x=>x>=w)||900,typeof u==="string"&&u.startsWith("https://res.cloudinary.com/")&&u.includes("/image/upload/")&&!/\/image\/upload\/[a-z]+_/.test(u))?u.replace("/image/upload/",`/image/upload/f_auto,q_auto,w_${w},c_limit/`):u;
+const safeImg=(u,w=700)=>(typeof u==="string"&&(u.startsWith("data:image/")||u.startsWith("https://")))?cl(u,w):"";
 const first=n=>String(n||"").trim().split(/\s+/)[0]||"";
 const opts=(arr,ph,sel)=>`<option value="">${ph}</option>`+arr.map(a=>`<option ${a===sel?"selected":""}>${a}</option>`).join("");
-function avatar(u,name,sz=40){const s=safeImg(u),st=`width:${sz}px;height:${sz}px;font-size:${Math.round(sz*.42)}px`;
+function avatar(u,name,sz=40){const s=safeImg(u,Math.max(80,sz*2)),st=`width:${sz}px;height:${sz}px;font-size:${Math.round(sz*.42)}px`;
   return s?`<img class="av" style="${st}" src="${esc(s)}" alt="">`:`<span class="av" style="${st}">${esc((name||"؟").trim().charAt(0))}</span>`;}
 function ago(ts){const t=ts?.seconds;if(!t)return "الآن";const d=Date.now()/1000-t;
   if(d<60)return "الآن";if(d<3600)return `منذ ${Math.floor(d/60)} د`;if(d<86400)return `منذ ${Math.floor(d/3600)} س`;return `منذ ${Math.floor(d/86400)} يوم`;}
 function hm(ts){const t=ts?.seconds;if(!t)return "";return new Date(t*1000).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"});}
-let tt;function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(tt);tt=setTimeout(()=>e.style.display="none",2800);}
+let tt;function toast(t){if(/resource-exhausted|quota/i.test(String(t)))t="التطبيق عليه ضغط عالي دلوقتي، جرّب بعد شوية";const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(tt);tt=setTimeout(()=>e.style.display="none",2800);}
 const loader=`<div class="empty">جاري التحميل...</div>`;
 const emptyBox=(i,t,s="")=>`<div class="empty">${ic(i)}<div><b>${t}</b></div><div class="sm">${s}</div></div>`;
 const starsHTML=n=>`<span class="gold" style="display:inline-flex">${Array.from({length:Math.round(n)},()=>ic("star","f")).join("")}</span>`;
@@ -298,10 +299,16 @@ $("#drawer .dbk").onclick=closeDrawer;
 
 /* image helpers */
 const loadImg=f=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(f);});
+const CL_UP=`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`;
+async function upCanvas(c,q){const du=()=>c.toDataURL("image/jpeg",q);
+  if(!CLOUD_NAME||!UPLOAD_PRESET)return du();
+  try{const b=await new Promise(r=>c.toBlob(r,"image/jpeg",q));if(!b)return du();
+    const fd=new FormData();fd.append("file",b);fd.append("upload_preset",UPLOAD_PRESET);
+    const r=await fetch(CL_UP,{method:"POST",body:fd}),j=await r.json();if(!r.ok||!j.secure_url)throw 0;return j.secure_url;}catch{return du();}}
 async function compress(f,m=720,q=.62){const i=await loadImg(f),k=Math.min(1,m/Math.max(i.width,i.height)),c=document.createElement("canvas");
-  c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext("2d").drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(i.src);return c.toDataURL("image/jpeg",q);}
+  c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext("2d").drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(i.src);return upCanvas(c,q);}
 async function square(f,sz=240,q=.78){const i=await loadImg(f),s=Math.min(i.width,i.height),c=document.createElement("canvas");
-  c.width=c.height=sz;c.getContext("2d").drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,sz,sz);URL.revokeObjectURL(i.src);return c.toDataURL("image/jpeg",q);}
+  c.width=c.height=sz;c.getContext("2d").drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,sz,sz);URL.revokeObjectURL(i.src);return upCanvas(c,q);}
 async function uploadVideo(f){const fd=new FormData();fd.append("file",f);fd.append("upload_preset",UPLOAD_PRESET);
   const r=await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`,{method:"POST",body:fd}),j=await r.json();
   if(!r.ok)throw new Error(j.error?.message||"فشل رفع الفيديو");return j.secure_url;}
@@ -334,7 +341,7 @@ async function pushLocal(o){try{if(!("Notification" in window)||Notification.per
 function watchOffers(){
   if(unsubOff){unsubOff();unsubOff=null;}notifOffers=[];offFirst=true;setNb();if(!me)return;
   if(!getSeen())setSeen(Math.floor(Date.now()/1000));
-  unsubOff=onSnapshot(query(collection(db,"offers"),orderBy("createdAt","desc"),limit(30)),s=>{
+  unsubOff=onSnapshot(query(collection(db,"offers"),where("createdAt",">",new Date(Date.now()-7*864e5)),orderBy("createdAt","desc"),limit(15)),s=>{
     const prev=new Set(notifOffers.map(o=>o.id));
     notifOffers=s.docs.map(d=>({id:d.id,...d.data()})).filter(o=>o.ownerUid!==me.uid&&(o.status||"open")==="open"&&!isBlk(o.ownerUid));
     if(!offFirst){const fresh=notifOffers.filter(o=>!prev.has(o.id)&&offSec(o)>getSeen());
@@ -351,7 +358,7 @@ function watchFeat(){
 function notifView(){
   const perm="Notification" in window?Notification.permission:"na";
   view.innerHTML=`${isAdm&&featPending?`<div class="card li un" id="fq">${ic("flag")}<div class="bd"><b>⭐ عندك ${featPending} طلب تمييز عرض</b><span>اضغط للمراجعة في لوحة الإدارة</span></div></div>`:""}${pendingIn().length?`<div class="card li un" id="pq">${ic("swap")}<div class="bd"><b>عندك ${pendingIn().length} طلب مقايضة جديد</b><span>اضغط للمراجعة والقبول أو الرفض</span></div></div>`:""}${perm==="default"?`<div class="card pad" style="margin-bottom:12px"><b>فعّل تنبيهات الجهاز</b><p class="mu sm" style="margin:6px 0 10px">عشان يوصلك تنبيه بالعروض الجديدة حتى لو التطبيق في الخلفية.</p><button class="btn sm" id="np">${ic("bell")} تفعيل التنبيهات</button></div>`:""}
-  ${notifOffers.length?notifOffers.map(o=>{const ph=safeImg(o.photos?.[0]||o.photo),nw=offSec(o)>nvSeen;
+  ${notifOffers.length?notifOffers.map(o=>{const ph=safeImg(o.photos?.[0]||o.photo,160),nw=offSec(o)>nvSeen;
     return `<div class="card li ${nw?"un":""}" data-o="${o.id}">${ph?`<img src="${esc(ph)}" alt="" style="width:58px;height:58px;border-radius:14px;object-fit:cover;flex:none">`:`<div style="width:58px;height:58px;border-radius:14px;background:var(--soft);display:grid;place-items:center;flex:none">${ic("box")}</div>`}
     <div class="bd"><b>${nw?"🆕 ":""}${esc(o.title)}</b><span>عاوز: ${esc(o.want||"—")}</span><span>${esc(where_(o))} • ${ago(o.createdAt)}</span></div></div>`;}).join(""):emptyBox("bell","مفيش إشعارات","هتلاقي هنا كل عرض جديد بينزل.")}`;
   view.querySelectorAll("[data-o]").forEach(c=>c.onclick=()=>go("offer",c.dataset.o));const pq=$("#pq");if(pq)pq.onclick=()=>go("props","in");const fq2=$("#fq");if(fq2)fq2.onclick=()=>go("admin","feat");
@@ -363,10 +370,10 @@ function notifView(){
 let unsubPropIn=null,unsubPropOut=null,propIn=new Map(),propOut=new Map(),propFirst=0,curPropTab="in",applying=new Set();
 const allProps=()=>[...propIn.values(),...propOut.values()].sort((a,b)=>(b.at?.seconds||9e9)-(a.at?.seconds||9e9));
 const pendingIn=()=>[...propIn.values()].filter(p=>p.status==="pending"&&!isBlk(p.fromUid));
-const thumbOf=async u=>{try{const sr=safeImg(u);if(!sr)return "";const i=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=sr;});
+const thumbOf=async u=>{try{if(typeof u==="string"&&u.startsWith("https://res.cloudinary.com/"))return cl(u,110);const sr=safeImg(u);if(!sr)return "";const i=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=sr;});
   const k=Math.min(1,110/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=Math.round(i.width*k)||1;c.height=Math.round(i.height*k)||1;c.getContext("2d").drawImage(i,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.6);}catch{return "";}};
 async function applyAccepted(p){if(applying.has(p.id))return;applying.add(p.id);
-  try{await updateDoc(doc(db,"offers",p.myOfferId),{status:"done",swappedWithUid:p.toUid,swappedWithName:p.toName||"",swappedAt:serverTimestamp()});
+  try{await (bust(),updateDoc)(doc(db,"offers",p.myOfferId),{status:"done",swappedWithUid:p.toUid,swappedWithName:p.toName||"",swappedAt:serverTimestamp()});
     await updateDoc(doc(db,"proposals",p.id),{applied:true});}catch{}applying.delete(p.id);}
 function watchProps(){
   if(unsubPropIn){unsubPropIn();unsubPropIn=null;}if(unsubPropOut){unsubPropOut();unsubPropOut=null;}
@@ -392,7 +399,7 @@ function diffText(m,o){const a=+m.value||0,b=+o.value||0;
 async function proposeSheet(o,owner,preId){
   let mine=[];try{const s=await getDocs(query(collection(db,"offers"),where("ownerUid","==",me.uid)));mine=s.docs.map(d=>({id:d.id,...d.data()})).filter(x=>(x.status||"open")==="open");}catch{}
   if(!mine.length){sheet(`<h3>مفيش عروض متاحة عندك</h3><p class="mu">لازم تضيف عرض الأول عشان تقدر تقترح بيه مقايضة.</p><button class="btn" id="ad">${ic("plus")} أضف عرض</button>`);$("#ad").onclick=()=>go("add");return;}
-  const th=x=>{const u=safeImg(x.photos?.[0]||x.photo);return u?`<img src="${esc(u)}" alt="" style="width:40px;height:40px;border-radius:10px;object-fit:cover">`:`<span style="font-size:22px">📦</span>`;};
+  const th=x=>{const u=safeImg(x.photos?.[0]||x.photo,160);return u?`<img src="${esc(u)}" alt="" style="width:40px;height:40px;border-radius:10px;object-fit:cover">`:`<span style="font-size:22px">📦</span>`;};
   sheet(`<h3>اعرض مقايضة</h3><p class="mu sm" style="margin:0 0 8px">اختار اللي هتقايضه بـ «${esc(o.title)}»</p>
   <div style="max-height:36vh;overflow:auto">${mine.map((x,i)=>`<label class="opt"><input type="radio" name="mo" value="${i}" ${(preId?x.id===preId:i===0)?"checked":""}>${th(x)}<b>${esc(x.title)}</b></label>`).join("")}</div>
   <div id="df" class="mu sm" style="margin:8px 2px;min-height:18px"></div><div class="fld"><textarea id="pn" maxlength="200" placeholder="رسالة لصاحب العرض (اختياري)"></textarea></div><button class="btn gold" id="ps">${ic("send")} إرسال الطلب</button>`);
@@ -411,7 +418,7 @@ async function acceptProp(p){
     if(!a.exists()||(a.data().status||"open")!=="open"){await updateDoc(doc(db,"proposals",p.id),{status:"declined",decidedAt:serverTimestamp()});return toast("عرضك ده مش متاح دلوقتي");}
     if(!b.exists()||(b.data().status||"open")!=="open"){await updateDoc(doc(db,"proposals",p.id),{status:"declined",decidedAt:serverTimestamp()});return toast("العرض التاني اتقايض أو اتحذف");}
     await updateDoc(doc(db,"proposals",p.id),{status:"accepted",decidedAt:serverTimestamp()});
-    await updateDoc(doc(db,"offers",p.toOfferId),{status:"done",swappedWithUid:p.fromUid,swappedWithName:p.fromName,swappedAt:serverTimestamp()});
+    await (bust(),updateDoc)(doc(db,"offers",p.toOfferId),{status:"done",swappedWithUid:p.fromUid,swappedWithName:p.fromName,swappedAt:serverTimestamp()});
     for(const x of pendingIn())if(x.id!==p.id&&x.toOfferId===p.toOfferId)await updateDoc(doc(db,"proposals",x.id),{status:"declined",decidedAt:serverTimestamp()}).catch(()=>{});
     toast("مبروك المقايضة! 🎉");rateSheet(p.fromUid,p.fromName,"p"+p.id);
   }catch(e){toast("فشل: "+(e.code||e.message));}
@@ -420,7 +427,7 @@ const ST={pending:["في الانتظار","#b45309"],accepted:["تم القبو
 function propsView(tab){
   curPropTab=tab||curPropTab||"in";const t=curPropTab,all=allProps();
   const inn=all.filter(p=>p.toUid===me.uid&&!isBlk(p.fromUid)),out=all.filter(p=>p.fromUid===me.uid),list=t==="in"?inn:out;
-  const img=u=>safeImg(u)?`<img src="${esc(safeImg(u))}" alt="">`:`<div class="ph">📦</div>`;
+  const img=u=>safeImg(u,200)?`<img src="${esc(safeImg(u,200))}" alt="">`:`<div class="ph">📦</div>`;
   const card=p=>{const inc=t==="in",st=ST[p.status]||ST.pending;
     return `<div class="card pad prc" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center"><b>${inc?"من "+esc(p.fromName||"مستخدم"):"إلى "+esc(p.toName||"مستخدم")}</b><span class="tag" style="background:${st[1]};color:#fff;padding:2px 10px;border-radius:10px;font-size:11.5px">${st[0]}</span></div>
     <div class="swp"><div>${img(inc?p.myImg:p.myImg)}<small>${inc?"عرضه":"عرضك"}</small><b>${esc(p.myTitle)}</b></div><span class="ar2">${ic("swap")}</span><div>${img(p.toImg)}<small>${inc?"عرضك":"عرضه"}</small><b>${esc(p.toTitle)}</b></div></div>
@@ -460,12 +467,12 @@ function findMatches(all){
     if(mutual)perfect.push({x,m:mutual});else if(wishHit)wish.push(x);}
   perfect.sort((a,b)=>isFeat(b.x)-isFeat(a.x));wish.sort((a,b)=>isFeat(b)-isFeat(a));matchCount=perfect.length+wish.length;return {perfect,wish};
 }
-async function loadAllOffers(){const s=await getDocs(query(collection(db,"offers"),orderBy("createdAt","desc"),limit(100)));return s.docs.map(d=>({id:d.id,...d.data()}));}
+async function loadAllOffers(){const s=await getDocs(query(collection(db,"offers"),where("createdAt",">",CUT()),orderBy("createdAt","desc"),limit(60)));return s.docs.map(d=>({id:d.id,...d.data()}));}
 async function saveWants(w){prof.wants=w;try{await updateDoc(doc(db,"users",me.uid),{wants:w});}catch(e){toast("فشل الحفظ: "+(e.code||e.message));}}
 async function matchesView(){
   view.innerHTML=loader;let all=[];try{all=await loadAllOffers();}catch(e){toast("خطأ: "+(e.code||e.message));}
   const draw=()=>{const {perfect,wish}=findMatches(all),wants=prof.wants||[];
-    const img=u=>safeImg(u)?`<img src="${esc(safeImg(u))}" alt="">`:`<div class="ph">📦</div>`,ph=o=>o.photos?.[0]||o.photo;
+    const img=u=>safeImg(u,200)?`<img src="${esc(safeImg(u,200))}" alt="">`:`<div class="ph">📦</div>`,ph=o=>o.photos?.[0]||o.photo;
     view.innerHTML=`<div class="card pad" style="margin-bottom:14px"><b>${ic("search")} أنا دايّر على…</b><p class="mu sm" style="margin:4px 0 10px">اكتب الحاجات اللي بتدور عليها، وهنبلّغك أول ما ينزل عرض يناسبها.</p>
     <div class="wchips">${wants.map((w,i)=>`<span class="wch">${esc(w)}<button data-r="${i}" aria-label="حذف">×</button></span>`).join("")||'<span class="mu sm">لسه مضفتش حاجة</span>'}</div>
     <div class="row2" style="margin-top:10px"><input id="wi" maxlength="40" placeholder="مثلاً: لابتوب، دراجة، كاميرا"><button class="btn sm" id="wa" style="flex:none">إضافة</button></div></div>
@@ -474,7 +481,7 @@ async function matchesView(){
       <div class="swp"><div>${img(ph(m))}<small>عرضك</small><b>${esc(m.title)}</b></div><span class="ar2">${ic("swap")}</span><div>${img(ph(x))}<small>عرضه</small><b>${esc(x.title)}</b></div></div>
       <div class="mu sm" style="text-align:center">هو عاوز حاجة زي عرضك، وانت بتدور على اللي عنده</div>
       <div class="acts"><button class="btn gold sm" data-p="${x.id}" data-m="${m.id}">${ic("swap")} اعرض مقايضة</button><button class="btn sec sm" data-o="${x.id}">التفاصيل</button></div></div>`).join("")||emptyBox("swap","مفيش مقايضة مثالية دلوقتي","أضف عروضك واكتب اللي بتدور عليه، وهتظهر هنا أول ما يتلاقي طرف مناسب.")}
-    ${wish.length?`<h3 style="margin:14px 4px 10px">عروض بتدور عليها (${wish.length})</h3>${wish.map(x=>`<div class="card li" data-o="${x.id}">${safeImg(ph(x))?`<img src="${esc(safeImg(ph(x)))}" alt="" style="width:58px;height:58px;border-radius:14px;object-fit:cover;flex:none">`:""}<div class="bd"><b>${esc(x.title)}</b><span>عاوز: ${esc(x.want||"—")}</span><span>${esc(where_(x))} • ${ago(x.createdAt)}</span></div></div>`).join("")}`:""}`;
+    ${wish.length?`<h3 style="margin:14px 4px 10px">عروض بتدور عليها (${wish.length})</h3>${wish.map(x=>`<div class="card li" data-o="${x.id}">${safeImg(ph(x),160)?`<img src="${esc(safeImg(ph(x),160))}" alt="" style="width:58px;height:58px;border-radius:14px;object-fit:cover;flex:none">`:""}<div class="bd"><b>${esc(x.title)}</b><span>عاوز: ${esc(x.want||"—")}</span><span>${esc(where_(x))} • ${ago(x.createdAt)}</span></div></div>`).join("")}`:""}`;
     const add=async()=>{const v=$("#wi").value.trim();if(!v)return;const w=[...(prof.wants||[])];if(w.length>=8)return toast("الحد الأقصى 8 حاجات");if(w.includes(v))return toast("مضافة قبل كده");w.push(v);await saveWants(w);draw();};
     $("#wa").onclick=add;$("#wi").onkeydown=e=>{if(e.key==="Enter")add();};
     view.querySelectorAll("[data-r]").forEach(b=>b.onclick=async()=>{const w=[...(prof.wants||[])];w.splice(+b.dataset.r,1);await saveWants(w);draw();});
@@ -529,7 +536,7 @@ async function deleteAccount(){
   try{await reauthenticateWithPopup(auth.currentUser,new GoogleAuthProvider());}catch(e){return toast("لازم تأكّد دخولك بجوجل عشان تحذف الحساب");}
   const uid=me.uid;toast("جاري حذف حسابك...");
   try{
-    const os=await getDocs(query(collection(db,"offers"),where("ownerUid","==",uid)));for(const d of os.docs)await deleteDoc(doc(db,"offers",d.id));
+    const os=await getDocs(query(collection(db,"offers"),where("ownerUid","==",uid)));for(const d of os.docs)await (bust(),deleteDoc)(doc(db,"offers",d.id));
     const cs=await getDocs(query(collection(db,"chats"),where("participants","array-contains",uid)));
     for(const d of cs.docs)await updateDoc(doc(db,"chats",d.id),{["names."+uid]:"مستخدم محذوف",["photos."+uid]:""}).catch(()=>{});
     await deleteDoc(doc(db,"users",uid));
@@ -607,7 +614,10 @@ function bannedView(){document.body.className="nonav";$("#hd").style.display="no
 async function logout(){if(await confirmSheet("تسجيل الخروج من حسابك؟","خروج",true)){closeDrawer();await signOut(auth);}}
 
 /* stats */
-async function loadStats(uid){
+let homeAt=0,homeForce=false;const statsCache=new Map();
+const bust=()=>{homeAt=0;statsCache.clear();};
+async function loadStats(uid){const c=statsCache.get(uid);if(c&&Date.now()-c.t<120000)return c.v;const v=await loadStatsRaw(uid);statsCache.set(uid,{t:Date.now(),v});return v;}
+async function loadStatsRaw(uid){
   const [os,rs]=await Promise.all([getDocs(query(collection(db,"offers"),where("ownerUid","==",uid))),getDocs(query(collection(db,"ratings"),where("ratedUid","==",uid)))]);
   const offers=os.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
   const reviews=rs.docs.map(d=>d.data()).sort((a,b)=>(b.at?.seconds||0)-(a.at?.seconds||0));
@@ -638,7 +648,7 @@ async function openDrawer(){
       if(a==="theme"){applyTheme(isDark()?"light":"dark");draw(st);}else if(a==="logout")logout();else if(a==="share")shareApp();else go(a);});};
   draw(null);$("#drawer").classList.add("on");
   let st=null;try{st=await loadStats(me.uid);}catch{}
-  if(isAdm){try{pendingReports=(await getDocs(collection(db,"reports"))).docs.filter(d=>!d.data().reviewed).length;}catch{}}
+  if(isAdm){try{pendingReports=(await getDocs(query(collection(db,"reports"),limit(100)))).docs.filter(d=>!d.data().reviewed).length;}catch{}}
   draw(st);
 }
 async function shareOffer(o){const url=location.origin+location.pathname+"?o="+o.id,txt="عرض مقايضة: "+o.title+" — مقابل: "+(o.want||"أي حاجة مناسبة");
@@ -649,7 +659,7 @@ async function shareApp(){const url=location.origin+location.pathname,txt="جر�
 /* cards */
 function cardHTML(o,badge){
   const fav=(prof.favs||[]).includes(o.id),ph=o.photos?.[0]||o.photo;
-  return `<div class="card offer ${isFeat(o)?"featc":""}" data-id="${o.id}"><div class="ph">${isFeat(o)?'<span class="fbd">⭐ مميز</span>':""}${safeImg(ph)?`<img loading="lazy" src="${esc(safeImg(ph))}" alt="">`:""}
+  return `<div class="card offer ${isFeat(o)?"featc":""}" data-id="${o.id}"><div class="ph">${isFeat(o)?'<span class="fbd">⭐ مميز</span>':""}${safeImg(ph,480)?`<img loading="lazy" src="${esc(safeImg(ph,480))}" alt="">`:""}
   ${badge?`<span class="badge ${badge==="done"?"done":""}">${badge==="done"?"تمت المقايضة":"متاحة"}</span>`:(o.cond?`<span class="badge cond">${esc(o.cond)}</span>`:"")}
   ${o.ownerUid!==me.uid?`<button class="fav ${fav?"on":""}" aria-label="مفضلة">${ic("heart")}</button>`:""}</div>
   <div class="ct"><h3>${esc(o.title)}</h3><div class="loc">${ic("pin")} ${esc(where_(o))}</div>
@@ -662,9 +672,9 @@ function bindCards(box,onChange){box.onclick=async e=>{const c=e.target.closest(
   go("offer",c.dataset.id);};}
 
 /* home */
-const PAGE=40;let homeCursor=null,homeMore=false;
+const PAGE=20,CUT=()=>new Date(Date.now()-90*864e5);let homeCursor=null,homeMore=false;
 async function loadMore(){const b=$("#lm");if(b){b.disabled=true;b.textContent="جاري التحميل..."}
-  try{const s=await getDocs(query(collection(db,"offers"),orderBy("createdAt","desc"),startAfter(homeCursor),limit(PAGE)));
+  try{const s=await getDocs(query(collection(db,"offers"),where("createdAt",">",CUT()),orderBy("createdAt","desc"),startAfter(homeCursor),limit(PAGE)));
     const ids=new Set(allOffers.map(o=>o.id));allOffers=allOffers.concat(s.docs.map(d=>({id:d.id,...d.data()})).filter(o=>!ids.has(o.id)));homeCursor=s.docs[s.docs.length-1]||homeCursor;homeMore=s.docs.length>=PAGE;}
   catch(e){toast("خطأ: "+(e.code||e.message));}renderList();matchBanner();}
 async function homeView(){
@@ -679,11 +689,13 @@ async function homeView(){
   $("#fk").onchange=e=>{fk=e.target.value;fg="";$("#fg").innerHTML=opts(govsOf(fk),"كل المحافظات","");$("#fg").disabled=!fk;renderList();};
   $("#fg").disabled=!fk;
   $("#mg").onclick=()=>{fk=prof.country||"مصر";fg=prof.gov||"";$("#fk").value=fk;$("#fg").disabled=false;$("#fg").innerHTML=opts(govsOf(fk),"كل المحافظات",fg);renderList();};
-  $("#rf").onclick=()=>homeView();
+  $("#rf").onclick=()=>{homeForce=true;statsCache.clear();homeView();};
   $("#chips").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;fc=b.dataset.c;document.querySelectorAll(".chip").forEach(x=>x.classList.toggle("on",x===b));renderList();};
   bindCards($("#list"));
-  try{const s=await getDocs(query(collection(db,"offers"),orderBy("createdAt","desc"),limit(PAGE)));allOffers=s.docs.map(d=>({id:d.id,...d.data()}));homeCursor=s.docs[s.docs.length-1]||null;homeMore=s.docs.length>=PAGE;}
-  catch(e){allOffers=[];toast("خطأ في التحميل: "+(e.code||e.message));}
+  if(!(allOffers.length&&!homeForce&&Date.now()-homeAt<90000)){
+    try{const s=await getDocs(query(collection(db,"offers"),where("createdAt",">",CUT()),orderBy("createdAt","desc"),limit(PAGE)));allOffers=s.docs.map(d=>({id:d.id,...d.data()}));homeCursor=s.docs[s.docs.length-1]||null;homeMore=s.docs.length>=PAGE;homeAt=Date.now();}
+    catch(e){allOffers=[];toast("خطأ في التحميل: "+(e.code||e.message));}}
+  homeForce=false;
   matchBanner();
   if(curView==="home")renderList();
 }
@@ -694,7 +706,7 @@ function renderList(){const q=fq.trim().toLowerCase();
 /* favorites */
 async function favsView(){
   view.innerHTML=`<div class="grid" id="list">${'<div class="card sk"></div>'.repeat(2)}</div>`;
-  const ids=(prof.favs||[]).slice(-40).reverse();
+  const ids=(prof.favs||[]).slice(-24).reverse();
   const res=await Promise.all(ids.map(id=>getDoc(doc(db,"offers",id)).then(s=>s.exists()?{id,...s.data()}:null).catch(()=>null)));
   const r=res.filter(Boolean);if(curView!=="favs")return;
   $("#list").innerHTML=r.length?r.map(o=>cardHTML(o,o.status==="done"?"done":null)).join(""):emptyBox("heart","مفيش مفضلة لسه","اضغط على ❤️ في أي عرض عشان تحفظه هنا");
@@ -708,7 +720,7 @@ async function offerView(id){
   if(!s.exists()){view.innerHTML=emptyBox("box","العرض مش موجود","ممكن يكون صاحبه حذفه");return;}
   const o={id,...s.data()},mine=o.ownerUid===me.uid,done=o.status==="done";
   let owner=null,st=null;try{const [os,rs]=await Promise.all([getDoc(doc(db,"users",o.ownerUid)),loadStats(o.ownerUid).catch(()=>null)]);owner=os.exists()?os.data():null;st=rs;}catch{}
-  const ph=(o.photos&&o.photos.length?o.photos:[o.photo]).map(safeImg).filter(Boolean),fav=(prof.favs||[]).includes(id);
+  const ph=(o.photos&&o.photos.length?o.photos:[o.photo]).map(x=>safeImg(x,900)).filter(Boolean),fav=(prof.favs||[]).includes(id);
   view.innerHTML=`<div style="position:relative"><div class="gal">${ph.map(p=>`<img src="${esc(p)}" alt="">`).join("")}</div>
   ${!mine?`<button class="fav ${fav?"on":""}" id="fv" style="top:12px;left:12px;width:42px;height:42px">${ic("heart")}</button>`:""}</div>
   ${ph.length>1?`<div class="mu sm ctr" style="margin-top:6px">← اسحب لمشاهدة ${ph.length} صور</div>`:""}
@@ -725,9 +737,9 @@ async function offerView(id){
     a.innerHTML=done?`<button class="btn" id="ro">${ic("refresh")} إعادة نشر العرض</button>`:`<button class="btn" id="dn">${ic("check")} تمت المقايضة</button><button class="btn sec" id="ed">${ic("edit")} تعديل العرض</button>`;
     a.innerHTML+=`${done?"":`<button class="btn gold" id="ft">⭐ ${isFeat(o)?"جدّد التمييز":"ميّز عرضك"}</button>`}<button class="btn sec" id="sh2">${ic("share")} مشاركة العرض</button><button class="btn red" id="dl">${ic("trash")} حذف العرض</button>`;
     if($("#dn"))$("#dn").onclick=()=>markSwapped(o);if($("#ed"))$("#ed").onclick=()=>go("edit",id);
-    if($("#ro"))$("#ro").onclick=async()=>{await updateDoc(doc(db,"offers",id),{status:"open",swappedWithName:"",swappedWithUid:""});toast("اتنشر تاني ✅");offerView(id);};
+    if($("#ro"))$("#ro").onclick=async()=>{await (bust(),updateDoc)(doc(db,"offers",id),{status:"open",swappedWithName:"",swappedWithUid:""});toast("اتنشر تاني ✅");offerView(id);};
     $("#sh2").onclick=()=>shareOffer(o);if($("#ft"))$("#ft").onclick=()=>featureSheet(o);
-    $("#dl").onclick=async()=>{if(await confirmSheet("متأكد إنك عاوز تحذف العرض نهائياً؟","حذف",true)){await deleteDoc(doc(db,"offers",id));toast("اتحذف");go("mine",null,"replace");}};
+    $("#dl").onclick=async()=>{if(await confirmSheet("متأكد إنك عاوز تحذف العرض نهائياً؟","حذف",true)){await (bust(),deleteDoc)(doc(db,"offers",id));toast("اتحذف");go("mine",null,"replace");}};
   }else{
     a.innerHTML=`<button class="btn gold" id="pr" ${done?"disabled":""}>${ic("swap")} ${done?"العرض ده اتقايض":"اعرض مقايضة"}</button>
     <div class="row2"><button class="btn sec" id="ch">${ic("chat")} مراسلة</button><button class="btn sec" id="sh">${ic("share")} مشاركة</button></div><button class="btn red" id="rp">${ic("flag")} إبلاغ</button>`;
@@ -752,7 +764,7 @@ async function markSwapped(o){
   sheet(`<h3>اتقايضت مع مين؟</h3>${items.map((x,i)=>`<label class="opt"><input type="radio" name="sw" value="${i}" ${i===0?"checked":""}>${avatar(x.photo,x.name,34)}<b>${esc(x.name)}</b></label>`).join("")}
   <label class="opt"><input type="radio" name="sw" value="-1" ${items.length?"":"checked"}><span style="font-size:22px">🌐</span><b>من برّه التطبيق</b></label><button class="btn" id="okb">تأكيد المقايضة</button>`);
   $("#okb").onclick=async()=>{const v=+document.querySelector("input[name=sw]:checked").value,p=items[v];
-    await updateDoc(doc(db,"offers",o.id),{status:"done",swappedWithUid:p?.uid||"",swappedWithName:p?.name||"",swappedAt:serverTimestamp()});
+    await (bust(),updateDoc)(doc(db,"offers",o.id),{status:"done",swappedWithUid:p?.uid||"",swappedWithName:p?.name||"",swappedAt:serverTimestamp()});
     closeSheet();toast("مبروك المقايضة! 🎉");await offerView(o.id);if(p)rateSheet(p.uid,p.name,p.cid);};
 }
 function rateSheet(uid,name,cid){let v=0;
@@ -760,7 +772,7 @@ function rateSheet(uid,name,cid){let v=0;
   <div class="fld"><textarea id="rc" maxlength="200" placeholder="اكتب رأيك في التعامل (اختياري)"></textarea></div><button class="btn" id="rb">إرسال التقييم</button>`);
   $("#ss").onclick=e=>{const b=e.target.closest("button");if(!b)return;v=+b.dataset.n;document.querySelectorAll("#ss button").forEach(x=>x.classList.toggle("on",+x.dataset.n<=v));};
   $("#rb").onclick=async()=>{if(!v)return toast("اختر عدد النجوم");
-    try{await setDoc(doc(db,"ratings",cid+"_"+me.uid),{ratedUid:uid,raterUid:me.uid,raterName:prof.name,stars:v,comment:$("#rc").value.trim(),chatId:cid,at:serverTimestamp()});closeSheet();toast("شكراً على تقييمك ⭐");}
+    try{await (bust(),setDoc)(doc(db,"ratings",cid+"_"+me.uid),{ratedUid:uid,raterUid:me.uid,raterName:prof.name,stars:v,comment:$("#rc").value.trim(),chatId:cid,at:serverTimestamp()});closeSheet();toast("شكراً على تقييمك ⭐");}
     catch{toast("إنت قيّمت المحادثة دي قبل كده");}};
 }
 
@@ -790,8 +802,8 @@ async function offerForm(id){
     if(ph.join("").length>850000)return toast("الصور كبيرة، قلل العدد");
     $("#s").disabled=true;
     try{
-      if(o){await updateDoc(doc(db,"offers",o.id),{...d,photos:ph,photo:ph[0],updatedAt:serverTimestamp()});toast("اتحفظ ✅");go("offer",o.id,"replace");}
-      else{const r=await addDoc(collection(db,"offers"),{...d,photos:ph,photo:ph[0],status:"open",ownerUid:me.uid,ownerName:prof.name,createdAt:serverTimestamp()});toast("اتنشر العرض 🎉");go("offer",r.id,"replace");}
+      if(o){await (bust(),updateDoc)(doc(db,"offers",o.id),{...d,photos:ph,photo:ph[0],updatedAt:serverTimestamp()});toast("اتحفظ ✅");go("offer",o.id,"replace");}
+      else{const r=await (bust(),addDoc)(collection(db,"offers"),{...d,photos:ph,photo:ph[0],status:"open",ownerUid:me.uid,ownerName:prof.name,createdAt:serverTimestamp()});toast("اتنشر العرض 🎉");go("offer",r.id,"replace");}
     }catch(e){toast("فشل الحفظ: "+(e.code||e.message));$("#s").disabled=false;}};
 }
 
@@ -823,15 +835,18 @@ async function chatView(cid){
   view.innerHTML=`<div class="chatwrap"><div class="ch" id="chh">${avatar(c.photos?.[other],c.names?.[other],40)}<div class="t"><b>${esc(c.names?.[other]||"مستخدم")}</b><span>${esc(c.offerTitle)}</span></div><button class="btn sec sm" id="rt">${ic("star")} قيّم</button></div>
   <div class="msgs" id="ms"></div><div class="inb"><button class="ib2" id="at" aria-label="مرفق">${ic("clip")}</button><input id="mi" placeholder="اكتب رسالة..." autocomplete="off"><button class="send" id="sd" aria-label="إرسال">${ic("send")}</button></div><input type="file" id="fi" accept="image/*,video/*" hidden></div>`;
   $("#chh .t").onclick=()=>go("offer",c.offerId);$("#chh").firstElementChild.onclick=()=>go("user",other);
-  unsub=onSnapshot(query(collection(db,"chats",cid,"messages"),orderBy("at")),s=>{
-    const box=$("#ms");if(!box)return;
-    box.innerHTML=s.docs.map(d=>{const m=d.data();let b="";
+  let lim=40,older=false;
+  const sub=()=>{if(unsub){unsub();unsub=null;}unsub=onSnapshot(query(collection(db,"chats",cid,"messages"),orderBy("at","desc"),limit(lim)),s=>{
+    const box=$("#ms");if(!box)return;const docs=[...s.docs].reverse();
+    box.innerHTML=(s.docs.length>=lim?`<button class="btn sec sm" id="mo" style="margin:6px auto;display:block">رسائل أقدم</button>`:"")+docs.map(d=>{const m=d.data();let b="";
       if(safeImg(m.img))b+=`<img class="mimg" src="${esc(safeImg(m.img))}" alt="">`;
       if(typeof m.video==="string"&&m.video.startsWith("https://"))b+=`<video class="mimg" src="${esc(m.video)}" controls playsinline preload="metadata"></video>`;
       if(m.text)b+=esc(m.text);return `<div class="m ${m.from===me.uid?"me":"ot"}">${b}<small>${hm(m.at)}</small></div>`;}).join("");
     box.querySelectorAll("img.mimg").forEach(i=>i.onclick=()=>{const o=$("#ov");o.innerHTML=`<img src="${i.src}" style="max-width:100%;max-height:100%">`;o.style.display="flex";o.onclick=()=>{o.style.display="none";o.innerHTML="";};});
-    box.scrollTop=box.scrollHeight;const last=s.docs[s.docs.length-1]?.data();
-    if(last&&last.from!==me.uid&&!s.metadata.hasPendingWrites)markRead(cid);});
+    const mo=$("#mo");if(mo)mo.onclick=()=>{lim+=40;older=true;sub();};
+    if(older){box.scrollTop=0;older=false;}else box.scrollTop=box.scrollHeight;const last=docs[docs.length-1]?.data();
+    if(last&&last.from!==me.uid&&!s.metadata.hasPendingWrites)markRead(cid);});};
+  sub();
   const post=async(data,preview)=>{await addDoc(collection(db,"chats",cid,"messages"),{...data,from:me.uid,at:serverTimestamp()});
     await updateDoc(doc(db,"chats",cid),{lastMsg:preview,lastAt:serverTimestamp(),lastFrom:me.uid,["unread."+other]:increment(1)});};
   const send=async()=>{const t=$("#mi").value.trim();if(!t)return;$("#mi").value="";try{await post({text:t},t);}catch(e){toast("فشل الإرسال");}};
@@ -841,7 +856,7 @@ async function chatView(cid){
   $("#fi").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
     try{
       if(f.type.startsWith("image/")){toast("جاري إرسال الصورة...");let img=await compress(f,900,.65);if(img.length>900000)img=await compress(f,600,.5);await post({img},"📷 صورة");}
-      else if(f.type.startsWith("video/")){if(!CLOUD_NAME||!UPLOAD_PRESET)return toast("إرسال الفيديو لسه محتاج إعداد Cloudinary");
+      else if(f.type.startsWith("video/")){if(!CLOUD_NAME||!UPLOAD_PRESET)return toast("إرسال الفيديو لسه محتاج إعداد Cloudinary");if(f.size>15*1024*1024)return toast("الفيديو أكبر من 15 ميجا");
         if(f.size>50*1024*1024)return toast("الفيديو أكبر من 50MB");toast("جاري رفع الفيديو... ⏳");await post({video:await uploadVideo(f)},"🎥 فيديو");}
       else toast("نوع الملف غير مدعوم");
     }catch(err){toast("فشل الإرسال: "+(err.message||err));}};
@@ -915,7 +930,7 @@ async function adminView(tab="new"){
   view.innerHTML=loader;
   const rs=await getDocs(query(collection(db,"reports"),orderBy("at","desc"),limit(100)));
   const reps=rs.docs.map(d=>({id:d.id,...d.data()}));
-  const us=await getDocs(query(collection(db,"users"),limit(300)));
+  const us=await getDocs(query(collection(db,"users"),limit(100)));
   let fr=[];try{const fs=await getDocs(query(collection(db,"featureRequests"),orderBy("at","desc"),limit(100)));fr=fs.docs.map(d=>({id:d.id,...d.data()}));}catch{}
   const frNew=fr.filter(r=>r.status==="pending");
   const um={};us.docs.forEach(d=>um[d.id]=d.data());
@@ -925,7 +940,7 @@ async function adminView(tab="new"){
   const repCard=r=>{const o=om[r.offerId],ow=um[r.ownerUid]||{},ph=o&&(o.photos?.[0]||o.photo);
     return `<div class="card pad" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between"><b>${esc(r.reason)}</b><span class="mu sm">${ago(r.at)}</span></div>
     ${r.note?`<p class="mu" style="margin:6px 0">${esc(r.note)}</p>`:""}
-    <div class="rrow">${safeImg(ph)?`<img src="${esc(safeImg(ph))}" alt="">`:""}<div style="flex:1;min-width:0"><b>${o?esc(o.title):"العرض محذوف"}</b><div class="mu sm">صاحبه: ${nm(r.ownerUid)}${ow.banned?'<span class="tag">موقوف</span>':""}</div></div></div>
+    <div class="rrow">${safeImg(ph,160)?`<img src="${esc(safeImg(ph,160))}" alt="">`:""}<div style="flex:1;min-width:0"><b>${o?esc(o.title):"العرض محذوف"}</b><div class="mu sm">صاحبه: ${nm(r.ownerUid)}${ow.banned?'<span class="tag">موقوف</span>':""}</div></div></div>
     <div class="mu sm">المبلّغ: ${nm(r.reporterUid)}</div>
     <div class="acts">${o?`<button class="btn sec sm" data-a="view" data-o="${r.offerId}">عرض</button><button class="btn red sm" data-a="del" data-o="${r.offerId}" data-r="${r.id}">حذف العرض</button>`:""}
     ${r.ownerUid===me.uid?"":`<button class="btn ${ow.banned?"sec":"red"} sm" data-a="ban" data-u="${r.ownerUid}">${ow.banned?"فك الحظر":"حظر صاحبه"}</button>`}
@@ -943,11 +958,11 @@ async function adminView(tab="new"){
         if(a==="view")return go("offer",b.dataset.o);
         if(a==="fok"){const r=fr.find(x=>x.id===b.dataset.id),os=await getDoc(doc(db,"offers",r.offerId));if(!os.exists()){await updateDoc(doc(db,"featureRequests",r.id),{status:"rejected",decidedAt:serverTimestamp()});toast("العرض اتحذف");return adminView(t);}
           const base=Math.max(Math.floor(Date.now()/1000),+os.data().featUntil||0),until=base+r.days*86400;
-          await updateDoc(doc(db,"offers",r.offerId),{featUntil:until});await updateDoc(doc(db,"featureRequests",r.id),{status:"approved",until,decidedAt:serverTimestamp()});toast("اتفعّل التمييز ⭐");}
+          await (bust(),updateDoc)(doc(db,"offers",r.offerId),{featUntil:until});await updateDoc(doc(db,"featureRequests",r.id),{status:"approved",until,decidedAt:serverTimestamp()});toast("اتفعّل التمييز ⭐");}
         if(a==="frj"){if(!await confirmSheet("رفض طلب التمييز ده؟","رفض",true))return;await updateDoc(doc(db,"featureRequests",b.dataset.id),{status:"rejected",decidedAt:serverTimestamp()});}
         if(a==="ok"){await updateDoc(doc(db,"reports",b.dataset.r),{reviewed:true,reviewedAt:serverTimestamp()});}
         if(a==="rm"){await deleteDoc(doc(db,"reports",b.dataset.r));}
-        if(a==="del"){if(!await confirmSheet("حذف العرض نهائياً؟","حذف",true))return;await deleteDoc(doc(db,"offers",b.dataset.o));await updateDoc(doc(db,"reports",b.dataset.r),{reviewed:true,reviewedAt:serverTimestamp()});toast("اتحذف العرض");}
+        if(a==="del"){if(!await confirmSheet("حذف العرض نهائياً؟","حذف",true))return;await (bust(),deleteDoc)(doc(db,"offers",b.dataset.o));await updateDoc(doc(db,"reports",b.dataset.r),{reviewed:true,reviewedAt:serverTimestamp()});toast("اتحذف العرض");}
         if(a==="ban"){const u=b.dataset.u,cur=!!um[u]?.banned;if(u===me.uid)return toast("مينفعش تحظر نفسك");
           if(!await confirmSheet(cur?"فك الحظر عن المستخدم؟":"حظر المستخدم؟ هيتخفى عروضه ومش هيقدر يستخدم التطبيق.",cur?"فك الحظر":"حظر",!cur))return;
           await setBan(u,!cur);toast(cur?"اتفك الحظر":"اتحظر المستخدم");}
